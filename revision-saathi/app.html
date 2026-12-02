@@ -42,6 +42,9 @@ label.f{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 .drop{display:block;border:1.5px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;color:var(--mute);background:var(--panel)}
 .drop:hover{border-color:var(--ink)}
 .drop input{display:none}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;margin-bottom:8px}
+.pickbtn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-radius:9px;background:var(--btn);color:var(--btnink);font:600 15px Inter,sans-serif;cursor:pointer;padding:10px 14px}
+.pickbtn.alt{background:var(--bg);color:var(--ink);border:1.5px solid var(--line)}
 .drop b{color:var(--ink)}
 .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .th{position:relative;width:76px;height:76px}
@@ -124,10 +127,13 @@ ol.pts{list-style:none;padding:0;margin:0}
     <div>
       <section class="step" id="s1">
         <h2><span class="n">1</span>Add page photos</h2>
-        <label class="drop" id="drop">
-          <input type="file" id="photo" accept="image/*" multiple>
-          📷 <b>Take or choose a photo</b><br><span class="small">You can add up to 6 pages</span>
-        </label>
+        <div class="drop" id="drop">
+          <div class="pick">
+            <label class="pickbtn"><input type="file" id="cam" accept="image/*" capture="environment">📷 Take photo</label>
+            <label class="pickbtn alt"><input type="file" id="photo" accept="image/*" multiple>🖼️ Choose from gallery</label>
+          </div>
+          <span class="small">You can add up to 6 pages, one by one</span>
+        </div>
         <div class="thumbs" id="thumbs"></div>
         <details id="typeBox">
           <summary>No photo? Type or paste the text instead</summary>
@@ -179,7 +185,7 @@ ol.pts{list-style:none;padding:0;margin:0}
       <div class="sum" id="sum"></div>
     </aside>
   </div>
-  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.2 · 2 Dec 2026</p>
+  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.3 · 2 Dec 2026</p>
 </div>
 
 <script>
@@ -454,6 +460,7 @@ function drawThumbs(){
 function addFiles(list){ files=[...files,...[...list].filter(f=>f.type.startsWith('image/'))].slice(0,6); $('photo').value=''; drawThumbs(); }
 function updReady(){ $('readBtn').disabled=!files.length&&!$('manual').value.trim(); }
 $('photo').addEventListener('change',e=>addFiles(e.target.files));
+$('cam').addEventListener('change',e=>{ addFiles(e.target.files); e.target.value=''; });
 $('drop').addEventListener('dragover',e=>e.preventDefault());
 $('drop').addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files);});
 $('manual').addEventListener('input',updReady);
