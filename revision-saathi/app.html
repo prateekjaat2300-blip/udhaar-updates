@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Revision Saathi">
+<title>Revision Saathi</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Mukta:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study tool, calm and professional
+   IDEA an examiner's marking sheet: the book's points, ticked against what was recited
+   PICTURE the marked sheet on the right: score, each point with tick / half / cross
+   COLOUR white, ink #111827, examiner red #c81e3a, green #15803d, amber #b45309, soft highlight
+   TYPE Source Serif 4 (headings, score) + Inter (UI), Mukta for Hindi text
+   LAYOUT laptop: steps left, sheet right (sticky); phone: steps then sheet */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--panel:light-dark(#f8f8f6,#161920);--ink:light-dark(#111827,#e8e8ea);--mute:light-dark(#5b6270,#a3a8b3);--line:light-dark(#e4e4e0,#2a2e37);--red:light-dark(#c81e3a,#ff6b7d);--green:light-dark(#15803d,#4ade80);--amber:light-dark(#b45309,#fbbf24);--hl:light-dark(#fff1a8,#4a3e0c);--sel:light-dark(#fdecef,#3a1820);--btn:light-dark(#111827,#e8e8ea);--btnink:light-dark(#fff,#0f1115)}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,Mukta,system-ui,sans-serif;overflow-x:clip;margin:0;-webkit-text-size-adjust:100%}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px,env(safe-area-inset-left,0px)) 40px;max-width:1240px;margin:0 auto}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:18px}
+h1{font:700 clamp(30px,4vw,42px)/1.05 "Source Serif 4",Georgia,serif;letter-spacing:-.02em;margin:0 0 6px}
+.lead{color:var(--mute);margin:0;max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.step{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;background:var(--bg)}
+.step h2{font:600 17px/1.3 Inter,sans-serif;margin:0 0 12px;display:flex;gap:10px;align-items:center}
+.n{font:600 13px Inter,sans-serif;color:#fff;background:var(--red);border-radius:50%;width:24px;height:24px;display:grid;place-items:center;flex:none}
+.step.off{opacity:.45;pointer-events:none}
+button{font:600 15px Inter,sans-serif;border-radius:9px;padding:10px 16px;min-height:44px;cursor:pointer;border:1.5px solid var(--btn);background:var(--btn);color:var(--btnink)}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.ghost:hover{border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:not-allowed}
+#setBtn{white-space:nowrap;flex:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+textarea,input[type=text],input[type=password]{width:100%;font:16px/1.5 Inter,Mukta,sans-serif;color:var(--ink);background:var(--panel);border:1.5px solid var(--line);border-radius:9px;padding:10px 12px}
+textarea{min-height:110px;resize:vertical}
+select{font:15px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:9px;padding:8px 10px;min-height:44px}
+label.f{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+.drop{display:block;border:1.5px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;color:var(--mute);background:var(--panel)}
+.drop:hover{border-color:var(--ink)}
+.drop input{display:none}
+.drop b{color:var(--ink)}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.th{position:relative;width:76px;height:76px}
+.th img{width:100%;height:100%;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.th button{position:absolute;top:-8px;right:-8px;min-height:0;width:26px;height:26px;padding:0;border-radius:50%;background:var(--red);border-color:var(--red);color:#fff;font-size:15px;line-height:1}
+.status{font-size:14px;color:var(--mute);margin:8px 0 0}
+.status.err{color:var(--red)}
+.paras{display:grid;gap:8px;margin-top:4px}
+.para{text-align:left;font:400 15px/1.45 Inter,Mukta,sans-serif;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;min-height:0}
+.para .pn{font:600 13px Inter,sans-serif;color:var(--mute);padding-top:2px}
+.para .pt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.para .pc{grid-column:2;font-size:12.5px;color:var(--mute)}
+.para.on{border-color:var(--red);background:var(--sel)}
+.para.on .pn{color:var(--red)}
+.mic.on{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--red) 18%,transparent)}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.partial{color:var(--mute);font-style:italic;min-height:1.4em;font-size:14px;margin:6px 0}
+details summary{cursor:pointer;color:var(--mute);font-size:14px;margin-top:10px}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px 24px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
+@media(max-width:860px){.sheet{position:static}}
+.tag{display:inline-block;font:600 12px Inter,sans-serif;color:var(--red);background:var(--sel);border-radius:999px;padding:2px 10px}
+.topic{font:700 22px/1.2 "Source Serif 4",Georgia,serif;margin:10px 0 2px}
+.score{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:8px 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.big{font:700 clamp(40px,5.5vw,54px)/1 "Source Serif 4",Georgia,serif;color:var(--red);white-space:nowrap;font-variant-numeric:tabular-nums}
+.legend{font-size:14px;color:var(--mute)}
+.bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--line);width:100%;margin-top:2px}
+.bar i{display:block;height:100%}
+ol.pts{list-style:none;padding:0;margin:0}
+.pts li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.pts li:last-child{border-bottom:0}
+.mk{font:700 18px/1.2 Inter,sans-serif;text-align:center}
+.covered .mk{color:var(--green)}.partial .mk{color:var(--amber)}.missed .mk{color:var(--red)}.pending .mk{color:var(--mute)}
+.missed .t{background:linear-gradient(transparent 55%,var(--hl) 55%);font-weight:600}
+.t{font-family:Inter,Mukta,sans-serif}
+.note{display:block;font-size:13.5px;color:var(--red);margin-top:2px}
+.partial .note{color:var(--amber)}
+.hidden-pt .t{filter:blur(6px);user-select:none}
+.empty{color:var(--mute);padding:24px 0;text-align:center;display:block!important}
+.sum{margin-top:14px;padding:12px 14px;border-radius:9px;background:var(--sel);color:var(--red);font-weight:500;font-size:15px}
+.sum:empty{display:none}
+.small{font-size:13.5px;color:var(--mute)}
+.setup{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px;background:var(--panel)}
+.setup h2{margin:0 0 6px;font:600 17px Inter,sans-serif}
+.setup ol{margin:6px 0;padding-left:22px}
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="top">
+    <div>
+      <h1>Revision Saathi</h1>
+      <p class="lead">Photograph a page, pick the paragraph you are revising, recite it from memory, and see exactly which points you missed.</p>
+    </div>
+    <button class="ghost" id="setBtn" aria-label="Settings">⚙️ Settings</button>
+  </div>
+
+  <section class="setup" id="setup" hidden>
+    <h2>AI checking (optional)</h2>
+    <p class="small" style="margin:0">The app works without a key, using keyword matching. Add a free Google Gemini key for smarter checking that understands your own words.</p>
+    <ol class="small">
+      <li>Open <b>aistudio.google.com/apikey</b> and sign in with Gmail.</li>
+      <li>Tap <b>Create API key</b> and copy it.</li>
+      <li>Paste it below and tap <b>Save</b>. It stays only in this browser.</li>
+    </ol>
+    <label class="f" for="prov">Provider</label>
+    <select id="prov">
+      <option value="gemini">Google Gemini (free key)</option>
+      <option value="claude">Claude API (paid key)</option>
+    </select>
+    <label class="f" for="key">API key</label>
+    <input type="password" id="key" placeholder="Paste key here" autocomplete="off">
+    <label class="f" for="model">Model (leave as is)</label>
+    <input type="text" id="model">
+    <div class="row" style="margin-top:12px"><button id="saveKey">Save</button><button class="ghost" id="delKey">Remove key</button><button class="ghost" id="closeSet">Close</button></div>
+    <p class="status" id="st0"></p>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="step" id="s1">
+        <h2><span class="n">1</span>Add page photos</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="photo" accept="image/*" multiple>
+          📷 <b>Take or choose a photo</b><br><span class="small">You can add up to 6 pages</span>
+        </label>
+        <div class="thumbs" id="thumbs"></div>
+        <details id="typeBox">
+          <summary>No photo? Type or paste the text instead</summary>
+          <textarea id="manual" placeholder="Paste the text. Leave a blank line between paragraphs."></textarea>
+        </details>
+        <div class="row" style="margin-top:12px"><button id="readBtn" disabled>Read page</button></div>
+        <p class="status" id="st1"></p>
+      </section>
+
+      <section class="step off" id="s2">
+        <h2><span class="n">2</span>Choose what to revise</h2>
+        <p class="small" style="margin:0 0 10px">Tap one or more paragraphs. Only their points will be checked.</p>
+        <div class="row" style="margin-bottom:10px"><button class="ghost" id="allBtn">Select all</button><button class="ghost" id="noneBtn">Clear</button></div>
+        <div class="paras" id="paras"></div>
+        <div id="editBox" hidden>
+          <label class="f" for="ptsEdit">Points to remember (one per line). Fix any reading errors against the book.</label>
+          <textarea id="ptsEdit" style="min-height:160px"></textarea>
+        </div>
+        <div class="row" style="margin-top:12px"><button id="useBtn" disabled>Start practice</button></div>
+        <p class="status" id="st2"></p>
+      </section>
+
+      <section class="step off" id="s3">
+        <h2><span class="n">3</span>Recite from memory</h2>
+        <div class="row">
+          <button class="mic" id="micBtn">🎙️ Start speaking</button>
+          <select id="lang" aria-label="Speech language">
+            <option value="en-IN">English</option>
+            <option value="hi-IN">Hindi</option>
+          </select>
+        </div>
+        <p class="partial" id="partial"></p>
+        <textarea id="said" placeholder="Your words appear here as you speak. You can also type."></textarea>
+        <div class="row" style="margin-top:12px">
+          <button id="checkBtn">Check what I missed</button>
+          <button class="ghost" id="againBtn" hidden>Try again</button>
+          <button class="ghost" id="otherBtn" hidden>Another paragraph</button>
+        </div>
+        <p class="status" id="st3"></p>
+      </section>
+      <div class="row"><button class="ghost" id="newBtn">New page</button><span class="small" id="mode"></span></div>
+    </div>
+
+    <aside class="sheet" aria-live="polite">
+      <span class="tag" id="tag">Example</span>
+      <div class="topic" id="topic"></div>
+      <div class="score" id="score"></div>
+      <ol class="pts" id="pts"></ol>
+      <div class="sum" id="sum"></div>
+    </aside>
+  </div>
+  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.2 · 2 Dec 2026</p>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MARK = {covered:'✓', partial:'½', missed:'✗', pending:'•'};
+const DEF = {gemini:'gemini-2.5-flash', claude:'claude-sonnet-5-5'};
+const store = {get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+const example = {
+  topic:'Article 19(1): Six freedoms',
+  points:[
+    {id:1,text:'Freedom of speech and expression (19(1)(a))'},
+    {id:2,text:'Assemble peaceably and without arms (19(1)(b))'},
+    {id:3,text:'Form associations, unions or co-operative societies (19(1)(c))'},
+    {id:4,text:'Move freely throughout the territory of India (19(1)(d))'},
+    {id:5,text:'Reside and settle in any part of India (19(1)(e))'},
+    {id:6,text:'Practise any profession, occupation, trade or business (19(1)(g))'}
+  ],
+  results:{1:{status:'covered'},2:{status:'partial',note:'Missed the condition "without arms"'},3:{status:'covered'},4:{status:'missed',note:'Freedom of movement not mentioned'},5:{status:'covered'},6:{status:'covered'}},
+  summary:'4 of 6 covered. Revise 19(1)(d), freedom of movement.'
+};
+
+let st = {topic:'', points:[], results:null, summary:'', isExample:true};
+let files = [], paras = [], chosen = new Set(), pageTopic = '';
+
+/* ---------- settings ---------- */
+function cfg(){ const p=store.get('rs_prov')||'gemini'; return {prov:p, key:store.get('rs_key_'+p), model:store.get('rs_model_'+p)||DEF[p]}; }
+function fillSet(){ const c=cfg(); $('prov').value=c.prov; $('key').value=c.key; $('model').value=c.model; }
+function modeUI(){ $('mode').textContent = cfg().key ? 'Checking: AI' : 'Checking: keyword match (use the book\'s key words)'; }
+$('prov').addEventListener('change',()=>{ const p=$('prov').value; $('key').value=store.get('rs_key_'+p); $('model').value=store.get('rs_model_'+p)||DEF[p]; });
+$('setBtn').addEventListener('click',()=>{ fillSet(); $('setup').hidden=!$('setup').hidden; });
+$('closeSet').addEventListener('click',()=>{ $('setup').hidden=true; });
+$('saveKey').addEventListener('click',()=>{
+  const p=$('prov').value, k=$('key').value.trim();
+  if(!k){ msg('st0','Paste a key first.',true); return; }
+  store.set('rs_prov',p); store.set('rs_key_'+p,k); store.set('rs_model_'+p,$('model').value.trim()||DEF[p]);
+  msg('st0','Saved ✓'); setTimeout(()=>{$('setup').hidden=true;},700); modeUI();
+});
+$('delKey').addEventListener('click',()=>{ const p=$('prov').value; store.set('rs_key_'+p,''); $('key').value=''; msg('st0','Key removed. Keyword matching will be used.'); modeUI(); });
+
+/* ---------- helpers ---------- */
+function msg(id,t,err){ $(id).textContent=t; $(id).classList.toggle('err',!!err); }
+function errText(e){
+  const m = e?.message||'';
+  if(/API key not valid|invalid x-api-key|authentication/i.test(m)) return 'The API key is not valid. Check it in Settings.';
+  if(/quota|rate|429|overloaded/i.test(m)) return 'Usage limit reached. Try again in a minute.';
+  if(/Failed to fetch|Load failed|NetworkError/i.test(m)) return 'Could not connect. Check your internet and try again.';
+  return m || 'Something went wrong. Please try again.';
+}
+function setStep(n){ ['s1','s2','s3'].forEach((id,i)=>$(id).classList.toggle('off', i+1>n)); }
+
+/* ---------- AI ---------- */
+async function toB64(file){
+  const img = await createImageBitmap(file);
+  const s = Math.min(1, 1600/Math.max(img.width,img.height));
+  const c = document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',0.85).split(',')[1];
+}
+function parseJSON(t){ t=String(t||'').replace(/```json|```/g,'').trim(); const a=t.indexOf('{'), b=t.lastIndexOf('}'); return JSON.parse(a>=0?t.slice(a,b+1):t); }
+async function ask(prompt, imgs=[]){
+  const c = cfg(); const b64 = await Promise.all(imgs.map(toB64)); let res, data;
+  if(c.prov==='gemini'){
+    const parts=[...b64.map(d=>({inline_data:{mime_type:'image/jpeg',data:d}})),{text:prompt}];
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent?key=${encodeURIComponent(c.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})});
+    data = await res.json().catch(()=>({})); if(!res.ok) throw {message:data.error?.message||('HTTP '+res.status)};
+    return parseJSON(data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join(''));
+  }
+  const content=[...b64.map(d=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:d}})),{type:'text',text:prompt}];
+  res = await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:c.model,max_tokens:4000,messages:[{role:'user',content}]})});
+  data = await res.json().catch(()=>({})); if(!res.ok) throw {message:data.error?.message||('HTTP '+res.status)};
+  return parseJSON(data.content?.map(p=>p.text||'').join(''));
+}
+
+/* ---------- no-key: law-teacher style marking ---------- */
+const STOP = new Set('का की के है हैं था थी थे और में से को या एक यह वह ये वो भी पर तथा द्वारा किसी कोई होता होती होते लिए इस उस जो कि ने तो हो जा गया गई गए जाता जाती जाते सकता सकती सकते करना करने किया अपने अपना अपनी सभी the of and to in a an is are was were for by or with on as be any all its it this that from at which has have had been such other than into upon also can their them they he she his her who whom these those there here being same said'.split(' '));
+/* words a law teacher treats as essential: conditions, negations, limits */
+const CRIT = new Set('not no never nor except unless only without provided notwithstanding नहीं बिना केवल सिवाय'.split(' '));
+/* synonym groups: English, legal, and Hindi equivalents in one group */
+const SYN = [
+'conference meeting summit convention session gathering सम्मेलन बैठक',
+'organisation organization body institution agency संगठन संस्था',
+'state country nation राज्य देश राष्ट्र',
+'member membership सदस्य सदस्यता',
+'original founding initial first मूल प्रारंभिक संस्थापक प्रथम',
+'sign signed signing signatory signature हस्ताक्षर',
+'ratify ratified ratification approve approval confirm अनुसमर्थन पुष्टि',
+'previously earlier before already prior पहले पूर्व',
+'participate participation attend attended take part भाग शामिल',
+'declaration statement proclamation घोषणा',
+'charter treaty agreement pact चार्टर संधि समझौता',
+'present current existing this वर्तमान',
+'freedom liberty right स्वतंत्रता आजादी अधिकार',
+'speech expression speak बोलने अभिव्यक्ति',
+'assemble assembly gather meet सभा इकट्ठा सम्मेलन',
+'peaceably peacefully peaceful शांतिपूर्वक शांति',
+'arms weapon armed हथियार शस्त्र',
+'association union society cooperative संगम संघ समिति',
+'move movement travel freely घूमने आने जाने',
+'reside residence live stay निवास रहने',
+'settle settlement बसने',
+'profession occupation job work employment पेशा व्यवसाय',
+'trade business commerce व्यापार कारोबार',
+'equality equal समानता समान',
+'protection protect safeguard संरक्षण सुरक्षा',
+'law act statute legislation कानून विधि अधिनियम',
+'court tribunal न्यायालय अदालत',
+'judge justice न्यायाधीश जज',
+'punishment penalty sentence punish दंड सजा',
+'offence offense crime अपराध',
+'prohibit prohibited ban forbid barred निषेध वर्जित प्रतिबंध',
+'restriction restrict limit limitation प्रतिबंध सीमा',
+'reasonable उचित युक्तियुक्त',
+'citizen national नागरिक',
+'foreigner alien विदेशी',
+'person individual people व्यक्ति',
+'government सरकार',
+'parliament legislature संसद विधायिका',
+'president राष्ट्रपति',
+'governor राज्यपाल',
+'amend amendment change modify संशोधन',
+'appoint appointment nominate नियुक्त नियुक्ति',
+'remove removal dismiss हटाना',
+'constitution संविधान',
+'article अनुच्छेद',
+'section धारा',
+'clause खंड',
+'provision provide उपबंध प्रावधान',
+'except exception unless save अपवाद सिवाय',
+'international world global अंतरराष्ट्रीय',
+'united संयुक्त',
+'war conflict युद्ध',
+'security सुरक्षा',
+'council परिषद',
+'property संपत्ति',
+'contract agreement संविदा अनुबंध',
+'evidence proof साक्ष्य सबूत',
+'accused अभियुक्त आरोपी',
+'arrest गिरफ्तार गिरफ्तारी',
+'bail जमानत',
+'life जीवन',
+'death मृत्यु',
+'education शिक्षा',
+'child children बालक बच्चे',
+'woman women महिला स्त्री',
+'religion धर्म',
+'language भाषा',
+'minority अल्पसंख्यक',
+'power authority शक्ति प्राधिकार',
+'duty obligation कर्तव्य दायित्व',
+'without बिना','only solely sirf केवल सिर्फ मात्र','not नहीं','form formation create establish constitute बनाने गठन स्थापना','one 1 एक','two 2 दो','three 3 तीन','four 4 चार','five 5 पांच','six 6 छह','seven 7 सात','eight 8 आठ','nine 9 नौ','ten 10 दस'
+];
+function norm(t){ return String(t||'').normalize('NFC').toLowerCase().replace(/़/g,'').replace(/ँ/g,'ं').replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim(); }
+function stem(w){ if(!/^[a-z]+$/.test(w)) return w;
+  for(const s of ['ations','ation','ments','ment','ings','ing','ies','ied','edly','ed','es','ly','al','s']) if(w.length-s.length>=4&&w.endsWith(s)) return w.slice(0,-s.length)+(s==='ies'||s==='ied'?'y':'');
+  return w; }
+const GROUPS=new Map();
+SYN.forEach((g,i)=>norm(g).split(' ').forEach(w=>{ for(const k of [w,stem(w)]){ if(!GROUPS.has(k)) GROUPS.set(k,new Set()); GROUPS.get(k).add(i); } }));
+function groupsOf(w){ return GROUPS.get(w)||GROUPS.get(stem(w))||null; }
+const okToken=w=>/^\d+$/.test(w)||(/^[\p{L}\p{M}]+$/u.test(w)&&w.length>=3);
+function keywords(raw){
+  const caps=new Set(); (String(raw||'').match(/\b[A-Z][a-z]{2,}(?:\s+(?:of|on|by|for|and|the)?\s*[A-Z][a-z]{2,})+/g)||[]).forEach(run=>run.split(/\s+/).forEach(w=>{ if(/^[A-Z]/.test(w)) caps.add(w.toLowerCase()); }));
+  const out=[];
+  for(const w of norm(raw).split(' ')){
+    if(!w||!okToken(w)) continue;
+    const crit=CRIT.has(w), num=/^\d+$/.test(w);
+    if(!crit&&!num&&STOP.has(w)) continue;
+    if(out.some(k=>k.w===w)) continue;
+    out.push({w, essential: crit||num||caps.has(w)});
+  }
+  return out;
+}
+function lev(a,b,max){ if(Math.abs(a.length-b.length)>max) return 9; const d=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ let prev=d[0]; d[0]=i; for(let j=1;j<=b.length;j++){ const t=d[j]; d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(a[i-1]===b[j-1]?0:1)); prev=t; } } return d[b.length]; }
+function has(word,said,saidStems,saidGroups){
+  if(said.has(word)||saidStems.has(stem(word))) return true;
+  const g=groupsOf(word); if(g) for(const id of g) if(saidGroups.has(id)) return true;
+  if(/^\d+$/.test(word)) return false;
+  for(const w of said){
+    if(/^\d+$/.test(w)) continue;
+    if(word.length>=6&&w.length>=6&&w.slice(0,5)===word.slice(0,5)) return true;
+    const max=word.length>=8?2:word.length>=4?1:0;
+    if(max&&lev(word,w,max)<=max) return true;
+  }
+  return false;
+}
+function localCheck(points,text){
+  const said=new Set(norm(text).split(' ').filter(Boolean));
+  const saidStems=new Set([...said].map(stem)), saidGroups=new Set();
+  said.forEach(w=>{ const g=groupsOf(w); if(g) g.forEach(x=>saidGroups.add(x)); });
+  const freq={}; points.forEach(p=>keywords(p.text).forEach(k=>freq[k.w]=(freq[k.w]||0)+1));
+  const common=k=>points.length>=3&&freq[k.w]>points.length/2&&!/^\d+$/.test(k.w)&&!CRIT.has(k.w);
+  const res={};
+  for(const p of points){
+    let kw=keywords(p.text); const core=kw.filter(k=>!common(k)); if(core.length) kw=core;
+    if(!kw.length){ res[p.id]={status:'covered',note:''}; continue; }
+    let tot=0, got=0; const missE=[], missN=[];
+    for(const k of kw){ const wt=k.essential?2:1; tot+=wt; if(has(k.w,said,saidStems,saidGroups)) got+=wt; else (k.essential?missE:missN).push(k.w); }
+    const score=got/tot, eTot=kw.filter(k=>k.essential).length, eOk=eTot-missE.length;
+    let status;
+    if(score>=0.7&&!missE.length) status='covered';
+    else if(score>=0.35||(eTot&&eOk/eTot>=0.5)) status='partial';
+    else status='missed';
+    const note = status==='covered' ? '' : status==='missed' ? 'Not covered in your answer' :
+      missE.length ? 'Key detail missing: '+missE.sort((a,b)=>/^\d/.test(b)-/^\d/.test(a)).slice(0,4).join(', ') : 'Incomplete, also mention: '+missN.slice(0,4).join(', ');
+    res[p.id]={status,note};
+  }
+  return {results:res, summary:teacherRemark(points,res)};
+}
+function teacherRemark(points,res){
+  const marks=points.reduce((s,p)=>s+(res[p.id].status==='covered'?1:res[p.id].status==='partial'?0.5:0),0), pct=marks/points.length*100;
+  const weak=points.filter(p=>res[p.id].status!=='covered').map(p=>p.id);
+  const remark = pct>=85?'Excellent, exam-ready.':pct>=60?'Good attempt.':pct>=35?'Average, read it once more.':'Needs another careful reading.';
+  return `Marks ${+marks.toFixed(1)}/${points.length} (${Math.round(pct)}%). ${remark}`+(weak.length?` Revise point${weak.length>1?'s':''} ${weak.join(', ')}.`:'');
+}
+
+const MARKER=/^(\(?\d{1,2}[\.\)]|\([a-zA-Z]{1,4}\)|[a-zA-Z][\.\)]|\([क-ह]\)|[•●▪\-–*])\s*/;
+const isHeading=l=>{ const c=l.replace(/^[^\p{L}]+/u,'').trim(); return !c || /^(chapter|part|article|section|preamble|अध्याय|भाग|अनुच्छेद|धारा)\b[\s\w\.\(\)-]{0,14}$/iu.test(c) || (c.length<=45 && c===c.toUpperCase() && /[A-Z]/.test(c)); };
+function textToPoints(t){
+  const lines=String(t).split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(l=>l.length>1&&!isHeading(l));
+  if(lines.some(l=>MARKER.test(l))){ const pts=[]; for(const l of lines){ if(MARKER.test(l)) pts.push(l.replace(MARKER,'').trim()); else if(pts.length) pts[pts.length-1]+=' '+l; } return pts.filter(x=>x.length>2); }
+  return lines.join(' ').replace(/([\.।;?!])\s+/g,'$1\n').split('\n').map(s=>s.trim()).filter(s=>s.length>8);
+}
+function textToParas(t){
+  return String(t).split(/\n\s*\n/).map(p=>p.trim()).filter(p=>p.replace(/\s/g,'').length>15)
+    .map(p=>({text:p.replace(/\s*\n\s*/g,'\n'), points:textToPoints(p)})).filter(p=>p.points.length);
+}
+let worker=null, ocrCur=0, ocrTotal=0;
+async function ocr(imgs){
+  if(!window.Tesseract) throw {message:'The page reader did not load. Check your internet and reload the page.'};
+  if(!worker){
+    msg('st1','Preparing the page reader (first time takes a minute)…');
+    worker = await Tesseract.createWorker('eng+hin',1,{logger:m=>{ if(m.status==='recognizing text') msg('st1',`Reading page ${ocrCur}/${ocrTotal}… ${Math.round(m.progress*100)}%`); }});
+  }
+  const out=[]; ocrCur=0; ocrTotal=imgs.length;
+  for(const f of imgs){
+    ocrCur++; const r = await worker.recognize(f,{},{text:true,blocks:true});
+    const ps=(r.data.blocks||[]).flatMap(b=>(b.paragraphs||[]).map(p=>p.text||'')).filter(Boolean);
+    if(ps.length>1) ps.forEach(p=>{ const pts=textToPoints(p); if(pts.length) out.push({text:p.trim(),points:pts}); });
+    else out.push(...textToParas(r.data.text||''));
+  }
+  return out;
+}
+
+/* ---------- render sheet ---------- */
+function render(){
+  const d = st.isExample ? example : st;
+  $('tag').textContent = st.isExample ? 'Example' : d.results ? 'Checked' : 'Points hidden';
+  $('topic').textContent = d.topic||'';
+  const r=d.results, show=st.isExample||!!r;
+  $('pts').innerHTML = d.points.length ? d.points.map(p=>{ const x=r?.[p.id], s=x?.status||'pending';
+    return `<li class="${s} ${show?'':'hidden-pt'}"><span class="mk">${MARK[s]}</span><span class="t">${esc(p.text)}${x?.note?`<span class="note">${esc(x.note)}</span>`:''}</span></li>`; }).join('')
+    : '<li class="empty">Your points will appear here after you read a page.</li>';
+  if(r){
+    const v=d.points.map(p=>r[p.id]?.status), g=v.filter(x=>x==='covered').length, h=v.filter(x=>x==='partial').length, m=v.filter(x=>x==='missed').length, n=d.points.length;
+    $('score').innerHTML = `<span class="big">${g}/${n}</span><span class="legend">${h} incomplete · ${m} missed</span><div class="bar"><i style="width:${g/n*100}%;background:var(--green)"></i><i style="width:${h/n*100}%;background:var(--amber)"></i><i style="width:${m/n*100}%;background:var(--red)"></i></div>`;
+  } else $('score').innerHTML = d.points.length ? `<span class="big">${d.points.length}</span><span class="legend">points to recite. They stay hidden until you check.</span>` : '';
+  $('sum').textContent = r ? (d.summary||'') : '';
+}
+
+/* ---------- step 1: photos ---------- */
+function drawThumbs(){
+  $('thumbs').innerHTML='';
+  files.forEach((f,i)=>{ const w=document.createElement('div'); w.className='th';
+    const im=document.createElement('img'); im.src=URL.createObjectURL(f); im.alt='Page '+(i+1);
+    const x=document.createElement('button'); x.textContent='×'; x.setAttribute('aria-label','Remove page '+(i+1));
+    x.addEventListener('click',e=>{ e.preventDefault(); files.splice(i,1); drawThumbs(); });
+    w.append(im,x); $('thumbs').append(w); });
+  updReady();
+}
+function addFiles(list){ files=[...files,...[...list].filter(f=>f.type.startsWith('image/'))].slice(0,6); $('photo').value=''; drawThumbs(); }
+function updReady(){ $('readBtn').disabled=!files.length&&!$('manual').value.trim(); }
+$('photo').addEventListener('change',e=>addFiles(e.target.files));
+$('drop').addEventListener('dragover',e=>e.preventDefault());
+$('drop').addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files);});
+$('manual').addEventListener('input',updReady);
+
+$('readBtn').addEventListener('click', async()=>{
+  $('readBtn').disabled=true; msg('st1','Reading…'); const manual=$('manual').value.trim();
+  try{
+    if(cfg().key){
+      const out = await ask(`These are page(s) from a law student's study book (Indian judiciary exam).${manual?' Extra text she typed:\n'+manual:''}
+Split the content into its paragraphs / sections in reading order. For each give a short "title" (heading or first words) and every distinct point to remember: numbered points and sub-points, facts, article/section numbers, conditions, exceptions. Keep points short, in the book's language. No outside facts.
+Return JSON only: {"topic":string,"paragraphs":[{"title":string,"points":[string]}]}`, files);
+      pageTopic=String(out?.topic||'');
+      paras=(out?.paragraphs||[]).map(p=>({text:String(p.title||''),points:(p.points||[]).map(String).filter(Boolean)})).filter(p=>p.points.length);
+    } else {
+      paras = files.length ? await ocr(files) : [];
+      if(manual) paras.push(...textToParas(manual));
+      pageTopic='';
+    }
+    if(!paras.length) throw {message:'Could not find any text. Use a clear, straight photo in good light.'};
+    chosen=new Set(); drawParas(); setStep(2);
+    msg('st1',`Found ${paras.length} paragraph${paras.length>1?'s':''}. Choose what to revise below.`);
+    $('s2').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){ msg('st1',errText(e),true); }
+  updReady();
+});
+
+/* ---------- step 2: choose paragraphs ---------- */
+function drawParas(){
+  $('paras').innerHTML = paras.map((p,i)=>`<button class="para ${chosen.has(i)?'on':''}" data-i="${i}" aria-pressed="${chosen.has(i)}"><span class="pn">${chosen.has(i)?'✓':i+1}</span><span class="pt">${esc(p.text)}</span><span class="pc">${p.points.length} point${p.points.length>1?'s':''}</span></button>`).join('');
+  $('paras').querySelectorAll('.para').forEach(b=>b.addEventListener('click',()=>{ const i=+b.dataset.i; chosen.has(i)?chosen.delete(i):chosen.add(i); drawParas(); }));
+  const pts=[...chosen].sort((a,b)=>a-b).flatMap(i=>paras[i].points);
+  $('ptsEdit').value=pts.join('\n'); $('editBox').hidden=!pts.length; $('useBtn').disabled=!pts.length;
+}
+$('allBtn').addEventListener('click',()=>{ chosen=new Set(paras.map((_,i)=>i)); drawParas(); });
+$('noneBtn').addEventListener('click',()=>{ chosen=new Set(); drawParas(); });
+$('useBtn').addEventListener('click',()=>{
+  const pts=$('ptsEdit').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map((t,i)=>({id:i+1,text:t}));
+  if(!pts.length){ msg('st2','Add at least one point.',true); return; }
+  const idx=[...chosen].sort((a,b)=>a-b);
+  const label = idx.length===paras.length ? 'Whole page' : 'Paragraph'+(idx.length>1?'s ':' ')+idx.map(i=>i+1).join(', ');
+  st={topic:(pageTopic?pageTopic+' · ':'')+label, points:pts, results:null, summary:'', isExample:false};
+  $('said').value=''; msg('st2',''); msg('st3',''); $('againBtn').hidden=true; $('otherBtn').hidden=true;
+  setStep(3); render(); msg('st3',`${pts.length} points hidden. Recite them from memory.`);
+  $('s3').scrollIntoView({behavior:'smooth',block:'start'});
+});
+
+/* ---------- step 3: speech ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null, listening=false;
+function micUI(){ $('micBtn').classList.toggle('on',listening); $('micBtn').textContent=listening?'⏹️ Stop':'🎙️ Start speaking'; }
+if(!SR){ $('micBtn').hidden=true; $('lang').hidden=true; }
+function startRec(){
+  rec=new SR(); rec.lang=$('lang').value; rec.continuous=true; rec.interimResults=true;
+  rec.onresult=e=>{ let interim=''; for(let i=e.resultIndex;i<e.results.length;i++){ const t=e.results[i][0].transcript; if(e.results[i].isFinal){ const s=$('said'); s.value=(s.value?s.value.trimEnd()+' ':'')+t.trim(); } else interim+=t; } $('partial').textContent=interim; };
+  rec.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ listening=false; msg('st3','Microphone permission denied. Allow it in browser settings, or type instead.',true); }
+    else if(e.error==='network'){ listening=false; msg('st3','Speech needs an internet connection.',true); }
+    else if(e.error!=='no-speech'&&e.error!=='aborted') msg('st3','Microphone error: '+e.error,true); micUI(); };
+  rec.onend=()=>{ if(listening){ try{rec.start();}catch(x){listening=false;micUI();} } else { $('partial').textContent=''; micUI(); } };
+  rec.start();
+}
+$('micBtn').addEventListener('click',()=>{
+  if(listening){ listening=false; try{rec.stop();}catch(x){} msg('st3',''); micUI(); return; }
+  listening=true; micUI(); msg('st3','Listening… recite the full paragraph, then tap Stop.');
+  try{ startRec(); }catch(x){ listening=false; micUI(); msg('st3','Could not start the microphone. Tap again.',true); }
+});
+$('lang').addEventListener('change',()=>{ if(listening){ try{rec.stop();}catch(x){} } });
+
+/* ---------- check ---------- */
+$('checkBtn').addEventListener('click', async()=>{
+  if(listening){ listening=false; try{rec.stop();}catch(x){} micUI(); await new Promise(r=>setTimeout(r,400)); }
+  const said=$('said').value.trim();
+  if(!said){ msg('st3','Recite (or type) the paragraph first.',true); return; }
+  $('checkBtn').disabled=true; msg('st3','Checking…');
+  try{
+    let out;
+    if(cfg().key){
+      const raw = await ask(`You are an experienced law teacher in India checking a judiciary (PCS-J) aspirant's oral answer, exactly as a strict but fair human examiner would.
+Book points (from a photo, so ignore OCR typos in them):
+${st.points.map(p=>p.id+'. '+p.text).join('\n')}
+
+Student's oral answer (speech-to-text; may be English, Hindi or mixed; ignore recognition errors, wording and order):
+"""${said}"""
+
+Marking scheme for each point:
+- "covered": the legal substance is right. Synonyms, paraphrase and Hindi/English equivalents are fully acceptable (e.g. "meeting" for "conference").
+- "partial": the idea is there but an essential element is missing or wrong: article/section/clause number, date or year, names of bodies, places or cases, a condition, limitation, exception or proviso (words like only, unless, except, without, shall not).
+- "missed": the point is absent or legally wrong.
+Headings or titles (e.g. "CHAPTER II", "MEMBERSHIP") are not points: mark them "covered" with no note.
+For partial and missed, write a short note like a teacher's margin remark in English, naming exactly what was missing or wrong.
+Summary: give marks (covered 1, partial 0.5) as "Marks x/N (y%)", one line of teacher's remark, and which points to revise.
+Return JSON only: {"results":[{"id":number,"status":"covered"|"partial"|"missed","note":string}],"summary":string}`);
+      const res={}; (raw?.results||[]).forEach(r=>{ if(r&&r.id!=null) res[r.id]={status:['covered','partial','missed'].includes(r.status)?r.status:'missed',note:r.note?String(r.note):''}; });
+      st.points.forEach(p=>{ if(!res[p.id]) res[p.id]={status:'missed',note:''}; });
+      out={results:res,summary:String(raw?.summary||'')};
+    } else out=localCheck(st.points,said);
+    st.results=out.results; st.summary=out.summary; render();
+    msg('st3','Done. See your marked sheet.'); $('againBtn').hidden=false; $('otherBtn').hidden=false;
+    if(innerWidth<860) document.querySelector('.sheet').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){ msg('st3',errText(e),true); }
+  $('checkBtn').disabled=false;
+});
+$('againBtn').addEventListener('click',()=>{ st.results=null; st.summary=''; $('said').value=''; $('againBtn').hidden=true; $('otherBtn').hidden=true; msg('st3','Points hidden again. Recite once more.'); render(); });
+$('otherBtn').addEventListener('click',()=>{ chosen=new Set(); drawParas(); setStep(2); st={topic:'',points:[],results:null,summary:'',isExample:false}; render(); $('s2').scrollIntoView({behavior:'smooth',block:'start'}); });
+$('newBtn').addEventListener('click',()=>{ files=[]; paras=[]; chosen=new Set(); drawThumbs(); drawParas(); $('manual').value=''; $('said').value='';
+  st={topic:'',points:[],results:null,summary:'',isExample:true}; ['st1','st2','st3'].forEach(i=>msg(i,'')); $('againBtn').hidden=true; $('otherBtn').hidden=true; setStep(1); updReady(); render(); scrollTo({top:0,behavior:'smooth'}); });
+
+render(); setStep(1); updReady(); modeUI();
+if(!SR) msg('st3','Voice input is not supported in this browser. Use Safari on iPhone or Chrome on Android/laptop, or type your answer.');
+}
+</script>
+</body>
+</html>
