@@ -87,6 +87,12 @@ ol.pts{list-style:none;padding:0;margin:0}
 .sum{margin-top:14px;padding:12px 14px;border-radius:9px;background:var(--sel);color:var(--red);font-weight:500;font-size:15px}
 .sum:empty{display:none}
 .small{font-size:13.5px;color:var(--mute)}
+.qtext{font:600 18px/1.45 Inter,Mukta,sans-serif;margin:8px 0 12px}
+.qfeed{margin-top:12px;font-size:15.5px;line-height:1.5}
+.qfeed .ok{color:var(--green);font-weight:600}
+.qfeed .bad{color:var(--red);font-weight:600}
+.qfeed b{color:var(--ink)}
+.qfeed .src{display:block;color:var(--mute);font-size:13.5px;margin-top:6px}
 .setup{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px;background:var(--panel)}
 .setup h2{margin:0 0 6px;font:600 17px Inter,sans-serif}
 .setup ol{margin:6px 0;padding-left:22px}
@@ -152,7 +158,7 @@ ol.pts{list-style:none;padding:0;margin:0}
           <label class="f" for="ptsEdit">Points to remember (one per line). Fix any reading errors against the book.</label>
           <textarea id="ptsEdit" style="min-height:160px"></textarea>
         </div>
-        <div class="row" style="margin-top:12px"><button id="useBtn" disabled>Start practice</button></div>
+        <div class="row" style="margin-top:12px"><button id="useBtn" disabled>Start practice</button><button class="ghost" id="quizBtn" disabled>Quiz: articles, sections &amp; names</button></div>
         <p class="status" id="st2"></p>
       </section>
 
@@ -174,6 +180,14 @@ ol.pts{list-style:none;padding:0;margin:0}
         </div>
         <p class="status" id="st3"></p>
       </section>
+      <section class="step" id="s4" hidden>
+        <h2><span class="n">Q</span>Quick quiz</h2>
+        <p class="small" id="qProg" style="margin:0"></p>
+        <p class="qtext" id="qText"></p>
+        <input type="text" id="qAns" placeholder="Type your answer (or use the keyboard mic)" autocomplete="off" enterkeyhint="done">
+        <div class="row" style="margin-top:10px"><button id="qCheck">Check</button><button id="qNext" hidden>Next question</button><button id="qRetry" hidden>Retry wrong ones</button><button class="ghost" id="qExit">Back</button></div>
+        <div class="qfeed" id="qFeed"></div>
+      </section>
       <div class="row"><button class="ghost" id="newBtn">New page</button><span class="small" id="mode"></span></div>
     </div>
 
@@ -185,7 +199,7 @@ ol.pts{list-style:none;padding:0;margin:0}
       <div class="sum" id="sum"></div>
     </aside>
   </div>
-  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.3 · 2 Dec 2026</p>
+  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.4 · 2 Dec 2026</p>
 </div>
 
 <script>
@@ -492,11 +506,11 @@ function drawParas(){
   $('paras').innerHTML = paras.map((p,i)=>`<button class="para ${chosen.has(i)?'on':''}" data-i="${i}" aria-pressed="${chosen.has(i)}"><span class="pn">${chosen.has(i)?'✓':i+1}</span><span class="pt">${esc(p.text)}</span><span class="pc">${p.points.length} point${p.points.length>1?'s':''}</span></button>`).join('');
   $('paras').querySelectorAll('.para').forEach(b=>b.addEventListener('click',()=>{ const i=+b.dataset.i; chosen.has(i)?chosen.delete(i):chosen.add(i); drawParas(); }));
   const pts=[...chosen].sort((a,b)=>a-b).flatMap(i=>paras[i].points);
-  $('ptsEdit').value=pts.join('\n'); $('editBox').hidden=!pts.length; $('useBtn').disabled=!pts.length;
+  $('ptsEdit').value=pts.join('\n'); $('editBox').hidden=!pts.length; $('useBtn').disabled=!pts.length; $('quizBtn').disabled=!pts.length;
 }
 $('allBtn').addEventListener('click',()=>{ chosen=new Set(paras.map((_,i)=>i)); drawParas(); });
 $('noneBtn').addEventListener('click',()=>{ chosen=new Set(); drawParas(); });
-$('useBtn').addEventListener('click',()=>{
+$('useBtn').addEventListener('click',()=>{ $('s4').hidden=true; $('s3').hidden=false; quiz=null;
   const pts=$('ptsEdit').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map((t,i)=>({id:i+1,text:t}));
   if(!pts.length){ msg('st2','Add at least one point.',true); return; }
   const idx=[...chosen].sort((a,b)=>a-b);
@@ -527,6 +541,92 @@ $('micBtn').addEventListener('click',()=>{
   try{ startRec(); }catch(x){ listening=false; micUI(); msg('st3','Could not start the microphone. Tap again.',true); }
 });
 $('lang').addEventListener('change',()=>{ if(listening){ try{rec.stop();}catch(x){} } });
+
+/* ---------- quiz: articles, sections, years, names ---------- */
+let quiz=null;
+function nz(s){ return norm(s).replace(/\b(article|art|section|sec|clause|rule|the|case|of|v|vs|versus|and|in|under)\b/g,' ').replace(/(अनुच्छेद|धारा)/g,' ').replace(/\s+/g,' ').trim(); }
+function isRight(user,correct){
+  const a=nz(correct), u=nz(user); if(!a||!u) return false; if(u===a) return true;
+  const at=a.split(' '), ut=u.split(' '), us=new Set(ut);
+  if(/\d/.test(a)) return at.filter(t=>/\d/.test(t)).every(t=>us.has(t)) && at.filter(t=>!/\d/.test(t)).every(t=>us.has(t)||ut.some(w=>lev(t,w,1)<=1));
+  const hits=at.filter(t=>us.has(t)||ut.some(w=>t.length>=4&&lev(t,w,t.length>=8?2:1)<=(t.length>=8?2:1)));
+  return hits.length/at.length>=0.6;
+}
+function cloze(pts){
+  const RX=[/(?:Article|Art\.?|Section|Sec\.?|Clause|Rule|अनुच्छेद|धारा)\s*\d+[A-Z]?(?:\s*\(\s*\w+\s*\))*/i,
+            /\b\d+[A-Z]?(?:\(\w+\))+/,
+            /[A-Z][\w.]*(?:\s+[A-Z][\w.]*)*\s+v(?:s)?\.?\s+[A-Z][\w.]*(?:\s+[A-Z][\w.]*)*/,
+            /\b(?:1[5-9]\d\d|20\d\d)\b/];
+  const qs=[];
+  for(const p of pts){ for(const rx of RX){ const m=p.match(rx); if(m){ qs.push({q:'Fill in the blank: '+p.replace(m[0],'_____'), a:m[0].trim(), src:p}); break; } } if(qs.length>=10) break; }
+  return qs;
+}
+$('quizBtn').addEventListener('click', async()=>{
+  const pts=$('ptsEdit').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  if(!pts.length) return;
+  $('quizBtn').disabled=true; msg('st2','Making questions…');
+  let qs=[];
+  try{
+    if(cfg().key){
+      const out=await ask(`From these study points of a law student (Indian judiciary exam), make quick recall questions.
+Points:
+${pts.map((p,i)=>(i+1)+'. '+p).join('\n')}
+
+Ask ONLY about facts present in the points: Article / Section / clause / Rule numbers, years and dates, case names, names of Acts, bodies and places, and counts. One fact per question, asked directly (e.g. "Freedom of speech and expression is guaranteed under which Article?"). Make 4 to 10 questions. "answer" must be short (e.g. "Article 19(1)(a)", "1942", "San Francisco"). "source" is the point it came from. Write in the same language as the points.
+Return JSON only: {"questions":[{"q":string,"answer":string,"source":string}]}`);
+      qs=(out?.questions||[]).filter(q=>q&&q.q&&q.answer).map(q=>({q:String(q.q),a:String(q.answer),src:String(q.source||'')})).slice(0,10);
+    }
+  }catch(e){ msg('st2',errText(e)+' Using fill-in-the-blank questions instead.',true); }
+  if(!qs.length) qs=cloze(pts);
+  $('quizBtn').disabled=false;
+  if(!qs.length){ msg('st2','These points have no article numbers, sections, years or case names. Choose another paragraph.',true); return; }
+  if(!$('st2').classList.contains('err')) msg('st2','');
+  startQuiz(qs);
+});
+function startQuiz(qs){
+  quiz={qs, i:0, ans:[]};
+  $('s3').hidden=true; $('s4').hidden=false; showQ(); renderQuiz();
+  $('s4').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function showQ(){
+  const q=quiz.qs[quiz.i];
+  $('qProg').textContent=`Question ${quiz.i+1} of ${quiz.qs.length}`;
+  $('qText').textContent=q.q; $('qAns').value=''; $('qAns').hidden=false; $('qFeed').innerHTML='';
+  $('qCheck').hidden=false; $('qNext').hidden=true; $('qRetry').hidden=true;
+  try{ $('qAns').focus({preventScroll:true}); }catch(e){}
+}
+function qCheck(){
+  const q=quiz.qs[quiz.i], user=$('qAns').value.trim();
+  if(!user){ $('qFeed').innerHTML='<span class="bad">Type or say an answer first.</span>'; return; }
+  const ok=isRight(user,q.a); quiz.ans[quiz.i]={user,ok};
+  $('qFeed').innerHTML = ok
+    ? `<span class="ok">✓ Correct: ${esc(q.a)}</span>`
+    : `<span class="bad">✗ Not quite.</span> Correct answer: <b>${esc(q.a)}</b>${q.src?`<span class="src">From the book: ${esc(q.src)}</span>`:''}`;
+  $('qCheck').hidden=true; $('qNext').hidden=false;
+  $('qNext').textContent = quiz.i+1<quiz.qs.length ? 'Next question' : 'See result';
+  renderQuiz();
+}
+$('qCheck').addEventListener('click',qCheck);
+$('qAns').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); if(!$('qCheck').hidden) qCheck(); else $('qNext').click(); } });
+$('qNext').addEventListener('click',()=>{
+  quiz.i++;
+  if(quiz.i<quiz.qs.length){ showQ(); return; }
+  const right=quiz.ans.filter(a=>a&&a.ok).length, n=quiz.qs.length;
+  $('qProg').textContent='Quiz complete'; $('qText').textContent=`You got ${right} of ${n} right.`;
+  $('qAns').hidden=true; $('qCheck').hidden=true; $('qNext').hidden=true; $('qFeed').innerHTML='';
+  $('qRetry').hidden = right===n; quiz.done=true; renderQuiz();
+});
+$('qRetry').addEventListener('click',()=>{ startQuiz(quiz.qs.filter((q,i)=>!quiz.ans[i]?.ok)); });
+$('qExit').addEventListener('click',()=>{ $('s4').hidden=true; $('s3').hidden=false; quiz=null; render(); });
+function renderQuiz(){
+  const done=quiz.ans.map((a,i)=>a?{...a,q:quiz.qs[i]}:null).filter(Boolean);
+  const right=done.filter(d=>d.ok).length;
+  $('tag').textContent='Quiz'; $('topic').textContent='Articles, sections & names';
+  $('score').innerHTML = done.length ? `<span class="big">${right}/${done.length}</span><span class="legend">${quiz.qs.length-done.length} question${quiz.qs.length-done.length===1?'':'s'} left</span>` : `<span class="big">${quiz.qs.length}</span><span class="legend">questions. Answer each one, wrong answers show the correct one.</span>`;
+  $('pts').innerHTML = done.map(d=>`<li class="${d.ok?'covered':'missed'}"><span class="mk">${d.ok?'✓':'✗'}</span><span class="t">${esc(d.q.q)}<span class="note" style="color:${d.ok?'var(--green)':'var(--red)'}">${d.ok?'Answer: '+esc(d.q.a):'You said: '+esc(d.user)+' · Correct: '+esc(d.q.a)}</span></span></li>`).join('') || '<li class="empty">Your answers will be marked here.</li>';
+  const wrong=done.filter(d=>!d.ok);
+  $('sum').textContent = quiz.done ? `Score ${right}/${quiz.qs.length}.`+(wrong.length?` Revise: ${wrong.map(d=>d.q.a).join(', ')}.`:' All correct!') : '';
+}
 
 /* ---------- check ---------- */
 $('checkBtn').addEventListener('click', async()=>{
@@ -564,7 +664,7 @@ Return JSON only: {"results":[{"id":number,"status":"covered"|"partial"|"missed"
 });
 $('againBtn').addEventListener('click',()=>{ st.results=null; st.summary=''; $('said').value=''; $('againBtn').hidden=true; $('otherBtn').hidden=true; msg('st3','Points hidden again. Recite once more.'); render(); });
 $('otherBtn').addEventListener('click',()=>{ chosen=new Set(); drawParas(); setStep(2); st={topic:'',points:[],results:null,summary:'',isExample:false}; render(); $('s2').scrollIntoView({behavior:'smooth',block:'start'}); });
-$('newBtn').addEventListener('click',()=>{ files=[]; paras=[]; chosen=new Set(); drawThumbs(); drawParas(); $('manual').value=''; $('said').value='';
+$('newBtn').addEventListener('click',()=>{ $('s4').hidden=true; $('s3').hidden=false; quiz=null; files=[]; paras=[]; chosen=new Set(); drawThumbs(); drawParas(); $('manual').value=''; $('said').value='';
   st={topic:'',points:[],results:null,summary:'',isExample:true}; ['st1','st2','st3'].forEach(i=>msg(i,'')); $('againBtn').hidden=true; $('otherBtn').hidden=true; setStep(1); updReady(); render(); scrollTo({top:0,behavior:'smooth'}); });
 
 render(); setStep(1); updReady(); modeUI();
