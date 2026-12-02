@@ -179,7 +179,7 @@ ol.pts{list-style:none;padding:0;margin:0}
       <div class="sum" id="sum"></div>
     </aside>
   </div>
-  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.0 · 2 Dec 2026</p>
+  <p class="small" style="margin-top:20px">✓ covered · ½ incomplete · ✗ missed (highlighted). Checking can make mistakes; when in doubt, compare with the book.<br>Version 2.1 · 2 Dec 2026</p>
 </div>
 
 <script>
@@ -256,29 +256,151 @@ async function ask(prompt, imgs=[]){
   return parseJSON(data.content?.map(p=>p.text||'').join(''));
 }
 
-/* ---------- no-key: OCR, paragraphs, keyword matching ---------- */
-const STOP = new Set('का की के है हैं था थी थे और में से को या एक यह वह ये वो भी पर तथा द्वारा किसी कोई होता होती होते लिए इस उस जो कि ने तो हो जा गया गई गए जाता जाती जाते सकता सकती सकते करना करने किया अपने अपना अपनी सभी the of and to in a an is are was were for by or with on as be any all its it this that from at under which shall may has have had been not no such other than into upon also can only their them they he she his her who whom'.split(' '));
+/* ---------- no-key: law-teacher style marking ---------- */
+const STOP = new Set('का की के है हैं था थी थे और में से को या एक यह वह ये वो भी पर तथा द्वारा किसी कोई होता होती होते लिए इस उस जो कि ने तो हो जा गया गई गए जाता जाती जाते सकता सकती सकते करना करने किया अपने अपना अपनी सभी the of and to in a an is are was were for by or with on as be any all its it this that from at which has have had been such other than into upon also can their them they he she his her who whom these those there here being same said'.split(' '));
+/* words a law teacher treats as essential: conditions, negations, limits */
+const CRIT = new Set('not no never nor except unless only without provided notwithstanding नहीं बिना केवल सिवाय'.split(' '));
+/* synonym groups: English, legal, and Hindi equivalents in one group */
+const SYN = [
+'conference meeting summit convention session gathering सम्मेलन बैठक',
+'organisation organization body institution agency संगठन संस्था',
+'state country nation राज्य देश राष्ट्र',
+'member membership सदस्य सदस्यता',
+'original founding initial first मूल प्रारंभिक संस्थापक प्रथम',
+'sign signed signing signatory signature हस्ताक्षर',
+'ratify ratified ratification approve approval confirm अनुसमर्थन पुष्टि',
+'previously earlier before already prior पहले पूर्व',
+'participate participation attend attended take part भाग शामिल',
+'declaration statement proclamation घोषणा',
+'charter treaty agreement pact चार्टर संधि समझौता',
+'present current existing this वर्तमान',
+'freedom liberty right स्वतंत्रता आजादी अधिकार',
+'speech expression speak बोलने अभिव्यक्ति',
+'assemble assembly gather meet सभा इकट्ठा सम्मेलन',
+'peaceably peacefully peaceful शांतिपूर्वक शांति',
+'arms weapon armed हथियार शस्त्र',
+'association union society cooperative संगम संघ समिति',
+'move movement travel freely घूमने आने जाने',
+'reside residence live stay निवास रहने',
+'settle settlement बसने',
+'profession occupation job work employment पेशा व्यवसाय',
+'trade business commerce व्यापार कारोबार',
+'equality equal समानता समान',
+'protection protect safeguard संरक्षण सुरक्षा',
+'law act statute legislation कानून विधि अधिनियम',
+'court tribunal न्यायालय अदालत',
+'judge justice न्यायाधीश जज',
+'punishment penalty sentence punish दंड सजा',
+'offence offense crime अपराध',
+'prohibit prohibited ban forbid barred निषेध वर्जित प्रतिबंध',
+'restriction restrict limit limitation प्रतिबंध सीमा',
+'reasonable उचित युक्तियुक्त',
+'citizen national नागरिक',
+'foreigner alien विदेशी',
+'person individual people व्यक्ति',
+'government सरकार',
+'parliament legislature संसद विधायिका',
+'president राष्ट्रपति',
+'governor राज्यपाल',
+'amend amendment change modify संशोधन',
+'appoint appointment nominate नियुक्त नियुक्ति',
+'remove removal dismiss हटाना',
+'constitution संविधान',
+'article अनुच्छेद',
+'section धारा',
+'clause खंड',
+'provision provide उपबंध प्रावधान',
+'except exception unless save अपवाद सिवाय',
+'international world global अंतरराष्ट्रीय',
+'united संयुक्त',
+'war conflict युद्ध',
+'security सुरक्षा',
+'council परिषद',
+'property संपत्ति',
+'contract agreement संविदा अनुबंध',
+'evidence proof साक्ष्य सबूत',
+'accused अभियुक्त आरोपी',
+'arrest गिरफ्तार गिरफ्तारी',
+'bail जमानत',
+'life जीवन',
+'death मृत्यु',
+'education शिक्षा',
+'child children बालक बच्चे',
+'woman women महिला स्त्री',
+'religion धर्म',
+'language भाषा',
+'minority अल्पसंख्यक',
+'power authority शक्ति प्राधिकार',
+'duty obligation कर्तव्य दायित्व',
+'without बिना','only solely sirf केवल सिर्फ मात्र','not नहीं','form formation create establish constitute बनाने गठन स्थापना','one 1 एक','two 2 दो','three 3 तीन','four 4 चार','five 5 पांच','six 6 छह','seven 7 सात','eight 8 आठ','nine 9 नौ','ten 10 दस'
+];
 function norm(t){ return String(t||'').normalize('NFC').toLowerCase().replace(/़/g,'').replace(/ँ/g,'ं').replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim(); }
-function keywords(t){ const out=[]; for(const w of norm(t).split(' ')){ if(!w) continue; if(/^\d+$/.test(w)){ out.push(w); continue; } if(w.length<3||STOP.has(w)) continue; if(!out.includes(w)) out.push(w); } return out; }
-function lev(a,b){ if(Math.abs(a.length-b.length)>1) return 9; const d=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ let prev=d[0]; d[0]=i; for(let j=1;j<=b.length;j++){ const t=d[j]; d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(a[i-1]===b[j-1]?0:1)); prev=t; } } return d[b.length]; }
-function has(word,said){ if(said.has(word)) return true; if(/^\d+$/.test(word)) return false; for(const w of said){ if(word.length>=5&&w.length>=5&&w.slice(0,4)===word.slice(0,4)) return true; if(word.length>=4&&lev(word,w)<=1) return true; } return false; }
-function localCheck(points,text){
-  const said=new Set(norm(text).split(' ').filter(Boolean)), res={}, freq={};
-  points.forEach(p=>keywords(p.text).forEach(w=>freq[w]=(freq[w]||0)+1));
-  const common=w=>points.length>=3&&freq[w]>points.length/2&&!/^\d+$/.test(w);
-  for(const p of points){
-    let kw=keywords(p.text); const core=kw.filter(w=>!common(w)); if(core.length) kw=core;
-    if(!kw.length){ res[p.id]={status:'covered',note:''}; continue; }
-    const miss=kw.filter(w=>!has(w,said)), nums=miss.filter(w=>/^\d+$/.test(w)), r=1-miss.length/kw.length;
-    let status=r>=0.75?'covered':r>=0.3?'partial':'missed'; if(status==='covered'&&nums.length) status='partial';
-    res[p.id]={status, note: status==='covered'?'':status==='missed'?'Not mentioned':'Missing: '+miss.slice(0,4).join(', ')};
+function stem(w){ if(!/^[a-z]+$/.test(w)) return w;
+  for(const s of ['ations','ation','ments','ment','ings','ing','ies','ied','edly','ed','es','ly','al','s']) if(w.length-s.length>=4&&w.endsWith(s)) return w.slice(0,-s.length)+(s==='ies'||s==='ied'?'y':'');
+  return w; }
+const GROUPS=new Map();
+SYN.forEach((g,i)=>norm(g).split(' ').forEach(w=>{ for(const k of [w,stem(w)]){ if(!GROUPS.has(k)) GROUPS.set(k,new Set()); GROUPS.get(k).add(i); } }));
+function groupsOf(w){ return GROUPS.get(w)||GROUPS.get(stem(w))||null; }
+const okToken=w=>/^\d+$/.test(w)||(/^[\p{L}\p{M}]+$/u.test(w)&&w.length>=3);
+function keywords(raw){
+  const caps=new Set(); (String(raw||'').match(/\b[A-Z][a-z]{2,}(?:\s+(?:of|on|by|for|and|the)?\s*[A-Z][a-z]{2,})+/g)||[]).forEach(run=>run.split(/\s+/).forEach(w=>{ if(/^[A-Z]/.test(w)) caps.add(w.toLowerCase()); }));
+  const out=[];
+  for(const w of norm(raw).split(' ')){
+    if(!w||!okToken(w)) continue;
+    const crit=CRIT.has(w), num=/^\d+$/.test(w);
+    if(!crit&&!num&&STOP.has(w)) continue;
+    if(out.some(k=>k.w===w)) continue;
+    out.push({w, essential: crit||num||caps.has(w)});
   }
-  const bad=points.filter(p=>res[p.id].status!=='covered').map(p=>p.id), got=points.length-bad.length;
-  return {results:res, summary:`${got} of ${points.length} covered.`+(bad.length?` Revise point${bad.length>1?'s':''} ${bad.join(', ')}.`:' Excellent, nothing missed!')};
+  return out;
 }
+function lev(a,b,max){ if(Math.abs(a.length-b.length)>max) return 9; const d=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ let prev=d[0]; d[0]=i; for(let j=1;j<=b.length;j++){ const t=d[j]; d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(a[i-1]===b[j-1]?0:1)); prev=t; } } return d[b.length]; }
+function has(word,said,saidStems,saidGroups){
+  if(said.has(word)||saidStems.has(stem(word))) return true;
+  const g=groupsOf(word); if(g) for(const id of g) if(saidGroups.has(id)) return true;
+  if(/^\d+$/.test(word)) return false;
+  for(const w of said){
+    if(/^\d+$/.test(w)) continue;
+    if(word.length>=6&&w.length>=6&&w.slice(0,5)===word.slice(0,5)) return true;
+    const max=word.length>=8?2:word.length>=4?1:0;
+    if(max&&lev(word,w,max)<=max) return true;
+  }
+  return false;
+}
+function localCheck(points,text){
+  const said=new Set(norm(text).split(' ').filter(Boolean));
+  const saidStems=new Set([...said].map(stem)), saidGroups=new Set();
+  said.forEach(w=>{ const g=groupsOf(w); if(g) g.forEach(x=>saidGroups.add(x)); });
+  const freq={}; points.forEach(p=>keywords(p.text).forEach(k=>freq[k.w]=(freq[k.w]||0)+1));
+  const common=k=>points.length>=3&&freq[k.w]>points.length/2&&!/^\d+$/.test(k.w)&&!CRIT.has(k.w);
+  const res={};
+  for(const p of points){
+    let kw=keywords(p.text); const core=kw.filter(k=>!common(k)); if(core.length) kw=core;
+    if(!kw.length){ res[p.id]={status:'covered',note:''}; continue; }
+    let tot=0, got=0; const missE=[], missN=[];
+    for(const k of kw){ const wt=k.essential?2:1; tot+=wt; if(has(k.w,said,saidStems,saidGroups)) got+=wt; else (k.essential?missE:missN).push(k.w); }
+    const score=got/tot, eTot=kw.filter(k=>k.essential).length, eOk=eTot-missE.length;
+    let status;
+    if(score>=0.7&&!missE.length) status='covered';
+    else if(score>=0.35||(eTot&&eOk/eTot>=0.5)) status='partial';
+    else status='missed';
+    const note = status==='covered' ? '' : status==='missed' ? 'Not covered in your answer' :
+      missE.length ? 'Key detail missing: '+missE.sort((a,b)=>/^\d/.test(b)-/^\d/.test(a)).slice(0,4).join(', ') : 'Incomplete, also mention: '+missN.slice(0,4).join(', ');
+    res[p.id]={status,note};
+  }
+  return {results:res, summary:teacherRemark(points,res)};
+}
+function teacherRemark(points,res){
+  const marks=points.reduce((s,p)=>s+(res[p.id].status==='covered'?1:res[p.id].status==='partial'?0.5:0),0), pct=marks/points.length*100;
+  const weak=points.filter(p=>res[p.id].status!=='covered').map(p=>p.id);
+  const remark = pct>=85?'Excellent, exam-ready.':pct>=60?'Good attempt.':pct>=35?'Average, read it once more.':'Needs another careful reading.';
+  return `Marks ${+marks.toFixed(1)}/${points.length} (${Math.round(pct)}%). ${remark}`+(weak.length?` Revise point${weak.length>1?'s':''} ${weak.join(', ')}.`:'');
+}
+
 const MARKER=/^(\(?\d{1,2}[\.\)]|\([a-zA-Z]{1,4}\)|[a-zA-Z][\.\)]|\([क-ह]\)|[•●▪\-–*])\s*/;
+const isHeading=l=>{ const c=l.replace(/^[^\p{L}]+/u,'').trim(); return !c || /^(chapter|part|article|section|preamble|अध्याय|भाग|अनुच्छेद|धारा)\b[\s\w\.\(\)-]{0,14}$/iu.test(c) || (c.length<=45 && c===c.toUpperCase() && /[A-Z]/.test(c)); };
 function textToPoints(t){
-  const lines=String(t).split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(l=>l.length>1);
+  const lines=String(t).split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(l=>l.length>1&&!isHeading(l));
   if(lines.some(l=>MARKER.test(l))){ const pts=[]; for(const l of lines){ if(MARKER.test(l)) pts.push(l.replace(MARKER,'').trim()); else if(pts.length) pts[pts.length-1]+=' '+l; } return pts.filter(x=>x.length>2); }
   return lines.join(' ').replace(/([\.।;?!])\s+/g,'$1\n').split('\n').map(s=>s.trim()).filter(s=>s.length>8);
 }
@@ -408,15 +530,20 @@ $('checkBtn').addEventListener('click', async()=>{
   try{
     let out;
     if(cfg().key){
-      const raw = await ask(`A law student recited from memory. Compare with the book's points.
-Book points:
+      const raw = await ask(`You are an experienced law teacher in India checking a judiciary (PCS-J) aspirant's oral answer, exactly as a strict but fair human examiner would.
+Book points (from a photo, so ignore OCR typos in them):
 ${st.points.map(p=>p.id+'. '+p.text).join('\n')}
 
-Her recitation (speech-to-text; may be English, Hindi or mixed, with recognition errors; judge substance, not wording or order):
+Student's oral answer (speech-to-text; may be English, Hindi or mixed; ignore recognition errors, wording and order):
 """${said}"""
 
-For each point: "covered", "partial" (a key detail such as a number, article, condition or exception is missing or wrong) or "missed". Be fair.
-For partial and missed, a short English note saying exactly what was left out or wrong. Plus a one-line English summary naming what to revise.
+Marking scheme for each point:
+- "covered": the legal substance is right. Synonyms, paraphrase and Hindi/English equivalents are fully acceptable (e.g. "meeting" for "conference").
+- "partial": the idea is there but an essential element is missing or wrong: article/section/clause number, date or year, names of bodies, places or cases, a condition, limitation, exception or proviso (words like only, unless, except, without, shall not).
+- "missed": the point is absent or legally wrong.
+Headings or titles (e.g. "CHAPTER II", "MEMBERSHIP") are not points: mark them "covered" with no note.
+For partial and missed, write a short note like a teacher's margin remark in English, naming exactly what was missing or wrong.
+Summary: give marks (covered 1, partial 0.5) as "Marks x/N (y%)", one line of teacher's remark, and which points to revise.
 Return JSON only: {"results":[{"id":number,"status":"covered"|"partial"|"missed","note":string}],"summary":string}`);
       const res={}; (raw?.results||[]).forEach(r=>{ if(r&&r.id!=null) res[r.id]={status:['covered','partial','missed'].includes(r.status)?r.status:'missed',note:r.note?String(r.note):''}; });
       st.points.forEach(p=>{ if(!res[p.id]) res[p.id]={status:'missed',note:''}; });
