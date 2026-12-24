@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hisaab</title><meta name="robots" content="noindex">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Roboto,Arial,sans-serif;background:#fff;color:#0f172a}
+.top{position:sticky;top:0;background:#fff;display:flex;align-items:center;padding:12px 14px;gap:10px;box-shadow:0 1px 0 #f1f5f9;z-index:2}
+.brand{font:700 15px Arial;color:#064e3b}.brand small{display:block;font:400 12px Arial;color:#64748b}
+.tm{margin-left:auto;display:flex;align-items:center;gap:6px;border-radius:20px;padding:5px 11px 5px 5px;font:700 15px ui-monospace,Menlo,monospace;background:#dcfce7;color:#166534}
+.tm.o{background:#ffedd5;color:#9a3412}.tm.r{background:#fee2e2;color:#b91c1c;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.55}}@media(prefers-reduced-motion:reduce){.tm.r{animation:none}}
+.tm svg{width:26px;height:26px}
+.bh{margin:10px 14px;background:#064e3b;color:#fff;border-radius:16px;padding:16px}.bh b{font-size:26px;display:block;margin-top:2px}
+.en{margin:0 14px;border-bottom:1px solid #f1f5f9;padding:11px 2px;display:flex;font-size:14px;color:#334155}.en span:last-child{margin-left:auto;font-weight:700}
+.g{color:#047857}.d{color:#dc2626}
+.over{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:3}
+.over b{font-size:20px;margin:10px 0 6px}.over span{color:#64748b;font-size:14px}
+</style></head><body>
+<div class="top"><div class="brand"><span id="biz">FINC</span><small id="who">Hisaab</small></div><div class="tm" id="tm"><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="3.5"/><circle id="arc" cx="13" cy="13" r="10" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" transform="rotate(-90 13 13)"/></svg><span id="left">--:--:--</span></div></div>
+<div id="body"></div>
+<div class="over" id="over" hidden><div style="font-size:46px">⏳</div><b id="ot">Ye link band ho gaya hai</b><span id="os">Naya link maangein</span></div>
+<script>
+(function(){
+  var BASE='https://firestore.googleapis.com/v1/projects/finc-ceff9/databases/(default)/documents/proofs/';
+  var token=(location.hash||'').replace('#','');
+  var exp=0, total=1, skew=0, timer=null;
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+  function rs(n){return '₹'+Number(n).toLocaleString('en-IN')}
+  function close(t,s){document.getElementById('body').innerHTML='';document.getElementById('ot').textContent=t;document.getElementById('os').textContent=s||'';document.getElementById('over').hidden=false;if(timer)clearInterval(timer)}
+  function val(f){if(!f)return null;return f.stringValue!=null?f.stringValue:f.timestampValue!=null?f.timestampValue:null}
+  if(!token){close('Link galat hai','');return}
+  fetch(BASE+token).then(function(r){
+    var d=r.headers.get('Date'); if(d){var s=Date.parse(d); if(s) skew=s-Date.now();}
+    if(r.status===404)throw 'nf'; if(!r.ok)throw 'net'; return r.json();
+  }).then(function(doc){
+    var f=doc.fields||{};
+    if(val(f.kind)!=='hisaab'){close('Link galat hai','');return}
+    exp=Date.parse(val(f.expiresAt)); var now=Date.now()+skew;
+    if(!exp||now>=exp){close('Ye link band ho gaya hai','Naya link '+(val(f.biz)||'')+' se maangein');return}
+    var data=JSON.parse(val(f.data)||'{}');
+    var made=Date.parse(doc.createTime||'')||now; total=Math.max(1,exp-made);
+    document.getElementById('biz').textContent=val(f.biz)||'FINC';
+    document.getElementById('who').textContent=(data.name||'')+' ka hisaab';
+    document.getElementById('os').textContent='Naya link '+(val(f.biz)||'')+' se maangein';
+    var b=document.getElementById('body');
+    var h=el('div','bh'); h.appendChild(el('div',null,data.bal>=0?'Aapko dena hai':'Aapko milna hai')); h.appendChild(el('b',null,rs(Math.abs(data.bal||0))));
+    if(data.emi){var e=el('div',null,data.emi);e.style.cssText='font-size:13px;margin-top:4px;opacity:.85';h.appendChild(e)}
+    b.appendChild(h);
+    (data.rows||[]).forEach(function(r){var row=el('div','en');var dt=new Date(r[0]);
+      row.appendChild(el('span',null,dt.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+' · '+(r[1]?'Liya (loan)':'Diya')));
+      row.appendChild(el('span',r[1]?'d':'g',rs(r[2])));b.appendChild(row)});
+    tick(); timer=setInterval(tick,1000);
+  }).catch(function(e){close(e==='nf'?'Ye link band ho gaya hai':'Internet check karein','')});
+  function tick(){
+    var left=Math.max(0,exp-(Date.now()+skew)); if(left<=0){close('Ye link band ho gaya hai',document.getElementById('os').textContent);return}
+    var s=Math.floor(left/1000),hh=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60;
+    document.getElementById('left').textContent=hh+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0');
+    var tm=document.getElementById('tm'); tm.className='tm'+(left<=60000?' r':left<=600000?' o':'');
+    var C=2*Math.PI*10, fr=Math.min(1,left/total); document.getElementById('arc').setAttribute('stroke-dasharray',(C*fr)+' '+C);
+  }
+})();
+</script></body></html>

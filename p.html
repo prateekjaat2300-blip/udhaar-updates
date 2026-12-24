@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>Payment confirmation</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#F3F7F5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0B1F17}
+.wrap{max-width:440px;margin:0 auto;background:#fff;min-height:100vh}
+.band{background:#064E3B;color:#fff;padding:16px 18px;display:flex;justify-content:space-between;align-items:center}
+.band h1{margin:0;font-size:18px;font-weight:600}
+.band small{color:#A7F3D0;font-size:12px}
+.timer{background:rgba(255,255,255,.15);border-radius:10px;padding:6px 10px;font-size:14px;font-weight:600}
+.body{padding:16px 18px 26px}
+.card{border:1px solid #E5ECE8;border-radius:16px;padding:14px}
+.row{display:flex;justify-content:space-between;gap:10px;margin-top:7px;font-size:15px}
+.row:first-child{margin-top:0}
+.lbl{color:#5C6F66;font-size:13px}
+.total{border-top:1px solid #E5ECE8;margin-top:10px;padding-top:10px;align-items:center}
+.total b{font-size:24px;color:#047857}
+.cam{display:flex;gap:12px;align-items:center;background:#F3F7F5;border-radius:16px;padding:12px;margin-top:14px}
+.vid{position:relative;width:84px;height:84px;border-radius:50%;overflow:hidden;background:#0B1F17;flex-shrink:0}
+.vid video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,120,87,.55);color:#fff;font-size:34px;font-weight:700}
+.line{margin-top:14px;border:1.5px solid #047857;background:#F3F7F5;border-radius:14px;padding:13px;font-size:14px;line-height:1.65}
+.line .hi{margin-top:7px;color:#064E3B}
+label{display:block;margin-top:14px;font-size:14px;font-weight:600}
+input{width:100%;height:50px;border:1.5px solid #CFE0D8;border-radius:12px;padding:0 14px;font-size:17px;margin-top:6px;color:#0B1F17}
+input:focus{outline:none;border-color:#047857}
+.err{color:#B42318;font-size:13px;min-height:18px;margin-top:6px}
+button{width:100%;height:52px;border:none;border-radius:14px;background:#047857;color:#fff;font-size:16px;font-weight:600;margin-top:4px}
+button:disabled{opacity:.6}
+.note{text-align:center;color:#5C6F66;font-size:12px;margin-top:10px}
+.center{text-align:center;padding:50px 22px}
+.big{font-size:20px;font-weight:700;margin-top:12px}
+.ok{width:70px;height:70px;border-radius:50%;background:#ECFDF5;color:#047857;font-size:40px;line-height:70px;margin:0 auto}
+.bad{background:#FEF2F2;color:#B42318}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="band">
+    <div><h1 id="biz">Ahlawat Fincare</h1><small>Payment confirmation · भुगतान पुष्टि</small></div>
+    <div class="timer hide" id="timer">5:00</div>
+  </div>
+
+  <div id="loading" class="center"><div class="lbl">Loading… · लोड हो रहा है…</div></div>
+
+  <div id="main" class="body hide">
+    <div class="card" id="rows"></div>
+    <div class="cam">
+      <div class="vid"><video id="video" autoplay playsinline muted></video><div class="cd" id="cd">3</div></div>
+      <div class="lbl" style="line-height:1.5"><b style="color:#0B1F17" id="camState">Starting camera…</b><br>Your photo will be taken as proof<br>आपकी फ़ोटो सबूत के लिए ली जाएगी</div>
+    </div>
+    <div class="line"><div id="en"></div><div class="hi" id="hi"></div></div>
+    <label for="nm">Type your full name · अपना पूरा नाम लिखें</label>
+    <input id="nm" autocomplete="off" autocapitalize="words">
+    <div class="err" id="err"></div>
+    <button id="ok">✍️ Sign and confirm</button>
+    <div class="note">This link works only once and closes in 5 minutes.<br>यह लिंक एक ही बार और 5 मिनट तक चलेगा।</div>
+  </div>
+
+  <div id="done" class="center hide">
+    <div class="ok">✓</div>
+    <div class="big">Confirmed · पुष्टि हो गई</div>
+    <div class="lbl" style="margin-top:6px">Thank you! · धन्यवाद!</div>
+    <div class="lbl" style="margin-top:16px">You can close this page now.<br>अब आप यह पेज बंद कर सकते हैं।</div>
+  </div>
+
+  <div id="msg" class="center hide">
+    <div class="ok bad">!</div>
+    <div class="big" id="msgT"></div>
+    <div class="lbl" style="margin-top:6px" id="msgS"></div>
+  </div>
+</div>
+<script>
+(function(){
+  var BASE='https://firestore.googleapis.com/v1/projects/finc-ceff9/databases/(default)/documents/proofs/';
+  var token=(location.hash||'').replace('#','').replace(/[^A-Za-z0-9]/g,'');
+  var $=function(id){return document.getElementById(id)};
+  var doc=null, expires=0, stream=null, busy=false;
+
+  function show(id){['loading','main','done','msg'].forEach(function(x){$(x).classList.toggle('hide',x!==id)})}
+  function message(t,s){$('msgT').textContent=t;$('msgS').textContent=s;show('msg');$('timer').classList.add('hide');stop()}
+  function stop(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
+  function val(f){if(!f)return '';return f.stringValue!=null?f.stringValue:(f.integerValue!=null?f.integerValue:(f.timestampValue||''))}
+  function norm(s){return String(s||'').trim().toLowerCase().replace(/\s+/g,' ')}
+
+  if(!token){message('Link not valid','लिंक सही नहीं है');return}
+
+  fetch(BASE+token).then(function(r){if(r.status===404)throw 'nf';if(!r.ok)throw 'net';return r.json()}).then(function(d){
+    doc=d.fields||{};
+    if(val(doc.biz))$('biz').textContent=val(doc.biz);
+    if(val(doc.status)==='done'){message('Already confirmed','यह पहले ही पुष्टि हो चुका है');return}
+    expires=Date.parse(val(doc.expiresAt));
+    if(!expires||Date.now()>expires){message('Link expired','लिंक बंद हो गया। नया लिंक मँगवाएँ।');return}
+    var rows=[['Name',val(doc.name),1],['Date',val(doc.dateText),0]];
+    if(val(doc.instText))rows.push(['Installments',val(doc.instText),0]);
+    if(val(doc.lastText))rows.push(['Last date',val(doc.lastText),1]);
+    var box=$('rows');
+    rows.forEach(function(r){var e=document.createElement('div');e.className='row';
+      var a=document.createElement('span');a.className='lbl';a.textContent=r[0];
+      var b=document.createElement('span');b.textContent=r[1];if(r[2])b.style.fontWeight='600';
+      e.appendChild(a);e.appendChild(b);box.appendChild(e)});
+    var t=document.createElement('div');t.className='row total';
+    var tl=document.createElement('span');tl.className='lbl';tl.textContent='Total amount';
+    var tb=document.createElement('b');tb.textContent=val(doc.amountText);
+    t.appendChild(tl);t.appendChild(tb);box.appendChild(t);
+    $('en').textContent=val(doc.en);$('hi').textContent=val(doc.hi);
+    $('nm').placeholder=val(doc.name);
+    show('main');$('timer').classList.remove('hide');tick();startCam();
+  }).catch(function(e){message(e==='nf'?'Link not valid':'No internet',e==='nf'?'लिंक सही नहीं है':'इंटरनेट चेक करके फिर खोलें')});
+
+  function tick(){if(busy)return;var left=Math.max(0,Math.floor((expires-Date.now())/1000));
+    $('timer').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+    if(left<=0){message('Link expired','लिंक बंद हो गया। नया लिंक मँगवाएँ।');return}
+    setTimeout(tick,1000)}
+
+  function startCam(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('camState').textContent='Camera not supported';return}
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:640}},audio:false}).then(function(s){
+      stream=s;$('video').srcObject=s;$('camState').textContent='Camera on';
+    }).catch(function(){$('camState').textContent='Allow camera to continue · कैमरा Allow करें'});
+  }
+
+  $('nm').addEventListener('input',function(){$('err').textContent='';this.style.borderColor='#CFE0D8'});
+  $('ok').addEventListener('click',function(){
+    if(busy)return;
+    var typed=$('nm').value;
+    if(!norm(typed)){fail('Type your name first · पहले अपना नाम लिखें');return}
+    if(norm(typed)!==norm(val(doc.name))){fail('Name does not match · नाम मेल नहीं खाता');return}
+    if(!stream){fail('Allow the camera first · पहले कैमरा Allow करें');startCam();return}
+    busy=true;$('ok').disabled=true;
+    var cd=$('cd'),n=3;cd.style.display='flex';cd.textContent=n;
+    var iv=setInterval(function(){n--;if(n>0){cd.textContent=n;return}
+      clearInterval(iv);cd.textContent='';cd.style.background='#fff';
+      setTimeout(function(){cd.style.display='none';cd.style.background='';send(typed.trim(),snap())},150)},800);
+  });
+  function fail(t){$('err').textContent=t;$('nm').style.borderColor='#B42318'}
+
+  function snap(){var v=$('video'),w=v.videoWidth||480,h=v.videoHeight||480,s=Math.min(1,480/Math.max(w,h));
+    var c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);
+    var x=c.getContext('2d');x.translate(c.width,0);x.scale(-1,1);x.drawImage(v,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',0.72).split(',')[1]}
+
+  function send(name,photo){
+    var f=['status','signedName','photo','ua','clientTime'];
+    var q=f.map(function(k){return 'updateMask.fieldPaths='+k}).join('&')+'&currentDocument.exists=true';
+    var body={fields:{status:{stringValue:'done'},signedName:{stringValue:name},photo:{stringValue:photo},
+      ua:{stringValue:navigator.userAgent.slice(0,300)},clientTime:{stringValue:new Date().toString()}}};
+    fetch(BASE+token+'?'+q,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){if(!r.ok)throw r.status;stop();$('timer').classList.add('hide');show('done')})
+      .catch(function(e){busy=false;$('ok').disabled=false;
+        if(Date.now()>expires)message('Link expired','लिंक बंद हो गया। नया लिंक मँगवाएँ।');
+        else fail('Could not send. Check internet and try again · इंटरनेट चेक करके फिर दबाएँ')});
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Udhaar · Live timer</title><meta name="robots" content="noindex">
+<meta property="og:title" content="Ahlawat Fincare · Udhaar"><meta property="og:description" content="Wapas karne ka live timer">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Roboto,Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:0 14px 30px}
+.biz{text-align:center;font:800 18px Arial;color:#065f46;margin-top:22px}.biz small{display:block;font:400 12px Arial;color:#64748b;margin-top:2px}
+.hero{margin-top:14px;background:linear-gradient(160deg,#312e81,#4338ca);border-radius:22px;padding:20px 14px;text-align:center;color:#c7d2fe;font-size:13.5px}
+.hero.late{background:linear-gradient(160deg,#7f1d1d,#b91c1c);color:#fecaca}.hero.done{background:linear-gradient(160deg,#065f46,#059669);color:#d1fae5}
+.clock{display:flex;justify-content:center;gap:8px;margin:12px 0 8px}
+.clock div{background:#ffffff1f;border-radius:14px;padding:10px 0;width:76px;color:#fff}.clock b{display:block;font:800 36px Arial;font-variant-numeric:tabular-nums}.clock small{font-size:11px;opacity:.8}
+.bar{height:8px;background:#ffffff2a;border-radius:4px;margin-top:10px;overflow:hidden}.bar i{display:block;height:8px;background:#a5b4fc;border-radius:4px;width:0}
+.late .bar i{background:#fca5a5}
+.card{margin-top:12px;background:#fff;border-radius:16px;padding:12px 16px;box-shadow:0 1px 3px #0001;font-size:14px;color:#475569}
+.r{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #e2e8f0}.r:last-child{border:0}.r b{color:#0f172a}
+.call{display:block;margin-top:12px;background:#047857;color:#fff;text-align:center;border-radius:14px;padding:14px;font:700 15px Arial;text-decoration:none}
+.note{font-size:12px;color:#64748b;text-align:center;margin-top:12px}
+.big{font:800 22px Arial;color:#fff;margin:8px 0 2px}
+.blink{animation:bl 1s infinite}@keyframes bl{50%{opacity:.5}}@media(prefers-reduced-motion:reduce){.blink{animation:none}}
+.over{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+.over b{font-size:20px;margin:10px 0 6px}.over span{color:#64748b;font-size:14px}
+</style></head><body>
+<div class="biz"><span id="biz">FINC</span><small>Udhaar</small></div>
+<div class="hero" id="hero"><div id="lbl">⏳ Wapas karne me bacha hai</div>
+<div class="clock" id="clock"><div><b id="h">--</b><small id="hl">ghante</small></div><div><b id="m">--</b><small>min</small></div><div><b id="s">--</b><small>sec</small></div></div>
+<div id="till"></div><div class="bar"><i id="fill"></i></div></div>
+<div class="card" id="det"></div>
+<a class="call" id="call" hidden>📞 Call karein</a>
+<div class="note">Sirf aapka udhaar dikhta hai. Chukta hone ke 1 din baad link band ho jayega.</div>
+<div class="over" id="over" hidden><div style="font-size:46px">🔒</div><b id="ot">Ye link band ho gaya hai</b><span id="os"></span></div>
+<script>
+(function(){
+  var BASE='https://firestore.googleapis.com/v1/projects/finc-ceff9/databases/(default)/documents/proofs/';
+  var tok=(location.hash||'').replace('#','');
+  var skew=0, data=null, side=null, timer=null;
+  function $(i){return document.getElementById(i)}
+  function rs(n){return '₹'+Number(n).toLocaleString('en-IN')}
+  function val(f){if(!f)return null;return f.stringValue!=null?f.stringValue:f.timestampValue!=null?f.timestampValue:null}
+  function close(t,s){$('ot').textContent=t;$('os').textContent=s||'';$('over').hidden=false;if(timer)clearInterval(timer)}
+  var W=['Ravi','Som','Mangal','Budh','Guru','Shukr','Shani'];
+  function when(ms){var d=new Date(ms),n=new Date(Date.now()+skew);
+    var t=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+    if(d.toDateString()===n.toDateString())return 'Aaj '+t;
+    var k=new Date(n);k.setDate(k.getDate()+1); if(d.toDateString()===k.toDateString())return 'Kal '+t;
+    return d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})+' ('+W[d.getDay()]+') '+t}
+  function get(id){return fetch(BASE+id).then(function(r){var d=r.headers.get('Date');if(d){var s=Date.parse(d);if(s)skew=s-Date.now()}
+    if(r.status===404)return null; if(!r.ok)throw 'net'; return r.json()})}
+  if(!tok){close('Link galat hai','');return}
+  Promise.all([get(tok),get(tok+'s')]).then(function(x){
+    var a=x[0]; if(!a){close('Ye link band ho gaya hai','');return}
+    var f=a.fields||{}; if(val(f.kind)!=='udhaar'){close('Link galat hai','');return}
+    data=JSON.parse(val(f.data)||'{}'); $('biz').textContent=val(f.biz)||'FINC';
+    if(x[1]&&x[1].fields){side=JSON.parse(val(x[1].fields.data)||'{}')}
+    var due=(side&&side.due)||data.due||0;
+    var left=side?side.left:data.amt;
+    var det=$('det');
+    function row(k,v){var r=document.createElement('div');r.className='r';var a=document.createElement('span');a.textContent=k;var b=document.createElement('b');b.textContent=v;r.appendChild(a);r.appendChild(b);det.appendChild(r)}
+    row('Naam',data.name||''); row('Udhaar',rs(data.amt||0));
+    if(side&&!side.done&&left!==data.amt)row('Baaki',rs(left));
+    row('Liya',when(data.given)); if(due)row('Wapas karna',when(due)); if(data.pay)row('Diya',data.pay);
+    if(data.call){var c=$('call');c.hidden=false;c.href='tel:'+String(data.call).replace(/[^0-9+]/g,'');c.textContent='📞 '+(data.by||'')+' ko call karein'}
+    if(side&&side.done){
+      $('hero').className='hero done';$('clock').hidden=true;$('lbl').innerHTML='';
+      var b=document.createElement('div');b.className='big';b.textContent='✅ Chukta ho gaya';$('lbl').appendChild(b);
+      $('till').textContent='Dhanyavaad!';document.querySelector('.bar').hidden=true;return}
+    if(!due){$('clock').hidden=true;$('lbl').textContent='Wapsi ka koi time tay nahi';document.querySelector('.bar').hidden=true;return}
+    var start=data.given||Date.now();
+    function tick(){
+      var now=Date.now()+skew, d=due-now, late=d<0, s=Math.floor(Math.abs(d)/1000);
+      var days=Math.floor(s/86400), hh=Math.floor(s%86400/3600), mm=Math.floor(s%3600/60), ss=s%60;
+      if(days>=1){$('h').textContent=days;$('hl').textContent=days>1?'din':'din';$('m').textContent=String(hh).padStart(2,'0');$('m').nextSibling.textContent='ghante';$('s').textContent=String(mm).padStart(2,'0');$('s').nextSibling.textContent='min'}
+      else{$('h').textContent=String(hh).padStart(2,'0');$('hl').textContent=hh===1?'ghanta':'ghante';$('m').textContent=String(mm).padStart(2,'0');$('m').nextSibling.textContent='min';$('s').textContent=String(ss).padStart(2,'0');$('s').nextSibling.textContent='sec'}
+      $('hero').className='hero'+(late?' late':'');
+      $('lbl').textContent=late?'⚠ Wapas karne ka time nikal gaya':'⏳ Wapas karne me bacha hai';$('lbl').className=late?'blink':'';
+      $('till').textContent=late?('upar ho gaye · '+when(due)+' tak tha'):(when(due)+' tak');
+      $('fill').style.width=Math.min(100,Math.max(0,(now-start)*100/Math.max(1,due-start)))+'%';
+    }
+    tick(); timer=setInterval(tick,1000);
+  }).catch(function(){close('Internet check karein','Thodi der baad dobara kholein')});
+})();
+</script>
+</body></html>
